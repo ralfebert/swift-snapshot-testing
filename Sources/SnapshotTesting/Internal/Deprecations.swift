@@ -114,8 +114,10 @@ public func verifySnapshot<Value, Format>(
     of: try value(),
     as: snapshotting,
     named: name,
+    folderLayout: snapshotDirectory.map {
+      .testName(snapshotDirectory: URL(fileURLWithPath: $0, isDirectory: true))
+    },
     record: SnapshotTestingConfiguration.Record(recording),
-    snapshotDirectory: snapshotDirectory,
     timeout: timeout,
     fileID: fileID,
     file: filePath,
@@ -541,8 +543,10 @@ public func verifySnapshot<Value, Format>(
     of: try value(),
     as: snapshotting,
     named: name,
+    folderLayout: snapshotDirectory.map {
+      .testName(snapshotDirectory: URL(fileURLWithPath: $0, isDirectory: true))
+    },
     record: SnapshotTestingConfiguration.Record(recording),
-    snapshotDirectory: snapshotDirectory,
     timeout: timeout,
     file: file,
     testName: testName,

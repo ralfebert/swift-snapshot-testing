@@ -18,14 +18,18 @@
     /// - Parameters:
     ///   - record: The record mode of the test.
     ///   - diffTool: The diff tool to use in failure messages.
+    ///   - folderLayout: The folder layout describing how snapshot files are named and where they
+    ///     are written on disk. See ``SnapshotFolderLayout`` for more information.
     public static func snapshots(
       record: SnapshotTestingConfiguration.Record? = nil,
-      diffTool: SnapshotTestingConfiguration.DiffTool? = nil
+      diffTool: SnapshotTestingConfiguration.DiffTool? = nil,
+      folderLayout: SnapshotFolderLayout? = nil
     ) -> Self {
       _SnapshotsTestTrait(
         configuration: SnapshotTestingConfiguration(
           record: record,
-          diffTool: diffTool
+          diffTool: diffTool,
+          folderLayout: folderLayout
         )
       )
     }
@@ -49,7 +53,8 @@
       ) async throws {
         try await withSnapshotTesting(
           record: configuration.record,
-          diffTool: configuration.diffTool
+          diffTool: configuration.diffTool,
+          folderLayout: configuration.folderLayout
         ) {
           try await File.$counter.withValue(File.Counter()) {
             try await function()

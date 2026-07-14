@@ -94,7 +94,13 @@ public var __record: SnapshotTestingConfiguration.Record = {
 /// - Parameters:
 ///   - value: A value to compare against a reference.
 ///   - snapshotting: A strategy for serializing, deserializing, and comparing values.
-///   - name: An optional description of the snapshot.
+///   - name: An optional description of the snapshot. Also passed to the active
+///     ``SnapshotFolderLayout`` via ``SnapshotFolderLayout/Context/name``.
+///   - folderLayout: The folder layout describing how the snapshot file is named and where it is
+///     written on disk. When `nil`, uses the layout configured via
+///     ``withSnapshotTesting(record:diffTool:folderLayout:operation:)-swift.func`` or the
+///     ``Testing/Trait/snapshots(record:diffTool:folderLayout:)`` trait, falling back to
+///     ``SnapshotFolderLayout/testName(snapshotDirectory:snapshotFolderName:)``.
 ///   - record: The record mode to use while asserting snapshots.
 ///   - timeout: The amount of time a snapshot must be generated in.
 ///   - fileID: The file ID in which failure occurred. Defaults to the file ID of the test case in
@@ -111,6 +117,7 @@ public func assertSnapshot<Value, Format>(
   of value: @autoclosure () throws -> Value,
   as snapshotting: Snapshotting<Value, Format>,
   named name: String? = nil,
+  folderLayout: SnapshotFolderLayout? = nil,
   record: SnapshotTestingConfiguration.Record? = nil,
   timeout: TimeInterval = 5,
   fileID: StaticString = #fileID,
@@ -123,6 +130,7 @@ public func assertSnapshot<Value, Format>(
     of: try value(),
     as: snapshotting,
     named: name,
+    folderLayout: folderLayout,
     record: record,
     timeout: timeout,
     fileID: fileID,
@@ -267,11 +275,14 @@ public func assertSnapshots<Value, Format>(
 /// - Parameters:
 ///   - value: A value to compare against a reference.
 ///   - snapshotting: A strategy for serializing, deserializing, and comparing values.
-///   - name: An optional description of the snapshot.
+///   - name: An optional description of the snapshot. Passed to the active
+///     ``SnapshotFolderLayout`` via ``SnapshotFolderLayout/Context/name``.
+///   - folderLayout: The folder layout describing how the snapshot file is named and where it is
+///     written on disk. When `nil`, uses the layout configured via
+///     ``withSnapshotTesting(record:diffTool:folderLayout:operation:)-swift.func`` or the
+///     ``Testing/Trait/snapshots(record:diffTool:folderLayout:)`` trait, falling back to
+///     ``SnapshotFolderLayout/testName(snapshotDirectory:snapshotFolderName:)``.
 ///   - record: The record mode to use while asserting snapshots.
-///   - snapshotDirectory: Optional directory to save snapshots. By default snapshots will be saved
-///     in a directory with the same name as the test file, and that directory will sit inside a
-///     directory `__Snapshots__` that sits next to your test file.
 ///   - timeout: The amount of time a snapshot must be generated in.
 ///   - file: The file in which failure occurred. Defaults to the file name of the test case in
 ///     which this function was called.
@@ -284,8 +295,8 @@ public func verifySnapshot<Value, Format>(
   of value: @autoclosure () throws -> Value,
   as snapshotting: Snapshotting<Value, Format>,
   named name: String? = nil,
+  folderLayout: SnapshotFolderLayout? = nil,
   record: SnapshotTestingConfiguration.Record? = nil,
-  snapshotDirectory: String? = nil,
   timeout: TimeInterval = 5,
   fileID: StaticString = #fileID,
   file filePath: StaticString = #file,
@@ -302,6 +313,8 @@ public func verifySnapshot<Value, Format>(
   #endif
 
   let record = record ?? SnapshotTestingConfiguration.current?.record ?? _record
+  let resolvedLayout =
+    folderLayout ?? SnapshotTestingConfiguration.current?.folderLayout ?? .testName()
   return withSnapshotTesting(record: record) { () -> String? in
     do {
       let fileUrl = URL(fileURLWithPath: "\(filePath)", isDirectory: false)
@@ -309,34 +322,27 @@ public func verifySnapshot<Value, Format>(
 
       #if os(Android)
         // When running tests on Android, the CI script copies the Tests/SnapshotTestingTests/__Snapshots__ up to the temporary folder
-        let snapshotsBaseUrl = URL(
-          fileURLWithPath: "/data/local/tmp/android-xctest",
-          isDirectory: true
+        let contextFileUrl = URL(
+          fileURLWithPath: "/data/local/tmp/android-xctest/\(fileUrl.lastPathComponent)",
+          isDirectory: false
         )
       #else
-        let snapshotsBaseUrl = fileUrl.deletingLastPathComponent()
+        let contextFileUrl = fileUrl
       #endif
 
-      let snapshotDirectoryUrl =
-        snapshotDirectory.map { URL(fileURLWithPath: $0, isDirectory: true) }
-        ?? snapshotsBaseUrl.appendingPathComponent("__Snapshots__").appendingPathComponent(fileName)
+      let sanitizedTestName = sanitizePathComponent(testName)
 
-      let identifier: String
-      if let name = name {
-        identifier = sanitizePathComponent(name)
-      } else {
-        identifier = String(
-          counter.next(for: snapshotDirectoryUrl.appendingPathComponent(testName).absoluteString)
-        )
-      }
-
-      let testName = sanitizePathComponent(testName)
-      var snapshotFileUrl =
-        snapshotDirectoryUrl
-        .appendingPathComponent("\(testName).\(identifier)")
-      if let ext = snapshotting.pathExtension {
-        snapshotFileUrl = snapshotFileUrl.appendingPathExtension(ext)
-      }
+      let counterKey = "\(fileID):\(sanitizedTestName)"
+      let context = SnapshotFolderLayout.Context(
+        filePath: contextFileUrl,
+        fileID: "\(fileID)",
+        testName: sanitizedTestName,
+        name: name,
+        pathExtension: snapshotting.pathExtension,
+        counterProvider: { counter.next(for: counterKey) }
+      )
+      let snapshotFileUrl = resolvedLayout(context)
+      let snapshotDirectoryUrl = snapshotFileUrl.deletingLastPathComponent()
       let fileManager = FileManager.default
       try fileManager.createDirectory(at: snapshotDirectoryUrl, withIntermediateDirectories: true)
 
